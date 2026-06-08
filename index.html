@@ -100,17 +100,6 @@ details summary {
 </div>
 
 <script>
-const PASSWORD = "20TwentyFiveYo!;
-
-const entered = prompt("Enter Password");
-
-if (entered !== PASSWORD) {
-    document.body.innerHTML = '
-        <h1>Access Denied</h1>
-        <p>Incorrect Password.</p>
-    ';
-    throw new Error("Unauthorised");
-}
 const FIELDS = {
     enquiry_date: 'ebe931c7866a37c26a77c902848aae4920427fbd',
     address: 'dcf6cfe3dff118dcd3dff5932b43f795759ccbb2_formatted_address',
