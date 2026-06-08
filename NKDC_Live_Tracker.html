@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>NKDC Live Operational Tracker</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    margin: 20px;
+    background: #f4f6f8;
+}
+h1 {
+    margin-bottom: 5px;
+}
+input {
+    width: 100%;
+    padding: 14px;
+    font-size: 16px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+.stats {
+    margin-bottom: 20px;
+    color: #555;
+}
+.card {
+    background: white;
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    border-left: 8px solid #999;
+}
+.card.completed {
+    border-left-color: #2e7d32;
+}
+.card.outstanding {
+    border-left-color: #d32f2f;
+}
+.tags {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 8px 0 12px 0;
+}
+.tag {
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: bold;
+}
+.complete {
+    background: #2e7d32;
+    color: white;
+}
+.outstanding-tag {
+    background: #d32f2f;
+    color: white;
+}
+.info {
+    background: #e8eef7;
+    color: #223;
+}
+.notes {
+    background: #fafafa;
+    padding: 12px;
+    border-radius: 8px;
+    white-space: pre-wrap;
+    font-size: 12px;
+    max-height: 400px;
+    overflow: auto;
+}
+details summary {
+    cursor: pointer;
+    font-weight: bold;
+}
+.meta {
+    margin: 4px 0;
+}
+.loading {
+    padding: 20px;
+    background: white;
+    border-radius: 10px;
+}
+.error {
+    background: #ffebee;
+    color: #b71c1c;
+    padding: 15px;
+    border-radius: 8px;
+}
+</style>
+</head>
+<body>
+<h1>NKDC Live Operational Tracker</h1>
+<div class="stats" id="stats">Loading live Pipedrive data...</div>
+<input id="search" placeholder="Search address, postcode, complaint, mould, electrical, no access...">
+<div id="results">
+    <div class="loading">Connecting to live Pipedrive feed...</div>
+</div>
+
+<script>
+const FIELDS = {
+    enquiry_date: 'ebe931c7866a37c26a77c902848aae4920427fbd',
+    address: 'dcf6cfe3dff118dcd3dff5932b43f795759ccbb2_formatted_address',
+    contact_record: 'd2e9a8b2f7b0adfe8f0837963f74ce0e7c741729',
+    survey_target_date: 'c13d7c86b4cbe79526a79754abbd889865a89d99',
+    survey_date: '06dbaac8ff8639ebc5145f20819389af9310a7a2',
+    survey_target_met: '3d217b7b7f48ebd64e6952ee3b12ffc2946423df',
+    date_work_instructed: '9fde9e403e61c261f19de1813931865848fc0542',
+    target_project_start: '20c4b5c55cb10ef15fa1836abf3a5c52c64987f1',
+    project_start: '2ed04f9103c728dfdec4faa92ce520ddbdc7109d',
+    reason_late_start: '08ba818134bc356924b395fd46f1040ca6eac1b0',
+    target_completion: 'cc7fe20c28843968bfcbc52dd6cf45ab5ab3e4a4',
+    project_completion: '57dcfe24f04164adf69c04f00c20398c223c4b3d',
+    target_missed: 'f7fb5367a72d001ea208bfba5224e042ada7edb2',
+    reason_missed: '0bf3c86e2730c821c2196931c076453c0b9e0f38'
+};
+
+let records = [];
+
+async function loadData() {
+    const response = await fetch(
+        'https://allerton.pipedrive.com/insights-public-gateway/api/deals/list?strict_mode=true&cursor=null&limit=100',
+        {
+            method: 'POST',
+            headers: {
+                'accept': 'application/json',
+                'content-type': 'application/json',
+                'insights-public-hash': 'cf467ace81911119882625661caadc40c4c9a066109c88782b16a9aa23616c0a',
+                'insights-report-id': '20e4ac4314492783d863f263cbd5cc29'
+            },
+            body: JSON.stringify({
+                report_type: 'stats',
+                time_zone: 'Europe/London',
+                filter: [
+                    {
+                        field: 'db6ddc4ef3bb98c95a3a222c46043237635eb7be',
+                        is_exactly: '2155'
+                    },
+                    {
+                        field: 'status',
+                        is_any_of: ['open', 'lost', 'won']
+                    }
+                ],
+                fields: [
+                    FIELDS.enquiry_date,
+                    FIELDS.address,
+                    FIELDS.contact_record,
+                    FIELDS.survey_target_date,
+                    FIELDS.survey_date,
+                    FIELDS.survey_target_met,
+                    FIELDS.date_work_instructed,
+                    FIELDS.target_project_start,
+                    FIELDS.project_start,
+                    FIELDS.reason_late_start,
+                    FIELDS.target_completion,
+                    FIELDS.project_completion,
+                    FIELDS.target_missed,
+                    FIELDS.reason_missed,
+                    'title',
+                    'dealId'
+                ]
+            })
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+    }
+
+    const json = await response.json();
+    return json.data || [];
+}
+
+function safe(val) {
+    if (val === null || val === undefined || val === 'None') return '';
+    return String(val);
+}
+
+function isComplete(record) {
+    const completion = safe(record[FIELDS.project_completion]).trim();
+    return completion !== '';
+}
+
+function render(filter='') {
+    const results = document.getElementById('results');
+    const q = filter.toLowerCase();
+
+    results.innerHTML = '';
+
+    const filtered = records.filter(r =>
+        JSON.stringify(r).toLowerCase().includes(q)
+    );
+
+    filtered.forEach(r => {
+        const completed = isComplete(r);
+        const completionDate = safe(r[FIELDS.project_completion]);
+        const address = safe(r[FIELDS.address]);
+        const title = safe(r.title);
+        const notes = safe(r[FIELDS.contact_record]);
+
+        const card = document.createElement('div');
+        card.className = completed ? 'card completed' : 'card outstanding';
+
+        card.innerHTML = `
+            <h2>${address || 'Unknown Address'}</h2>
+
+            <div class="tags">
+                <span class="tag info">${title || 'No Title'}</span>
+                ${completed
+                    ? `<span class="tag complete">✅ Completed on ${completionDate}</span>`
+                    : `<span class="tag outstanding-tag">⚠ Outstanding</span>`
+                }
+            </div>
+
+            <div class="meta"><strong>Enquiry Date:</strong> ${safe(r[FIELDS.enquiry_date])}</div>
+            <div class="meta"><strong>Survey Date:</strong> ${safe(r[FIELDS.survey_date])}</div>
+            <div class="meta"><strong>Project Start:</strong> ${safe(r[FIELDS.project_start])}</div>
+            <div class="meta"><strong>Target Completion:</strong> ${safe(r[FIELDS.target_completion])}</div>
+            <div class="meta"><strong>Deal ID:</strong> ${safe(r.dealId)}</div>
+
+            <details>
+                <summary>View Contact Record</summary>
+                <div class="notes">${notes}</div>
+            </details>
+        `;
+
+        results.appendChild(card);
+    });
+
+    document.getElementById('stats').innerHTML =
+        `${filtered.length} visible records • ${records.length} total loaded`;
+}
+
+async function init() {
+    try {
+        records = await loadData();
+        render();
+
+        document.getElementById('search').addEventListener('input', e => {
+            render(e.target.value);
+        });
+    } catch (err) {
+        document.getElementById('results').innerHTML = `
+            <div class="error">
+                <strong>Failed to load live data.</strong><br><br>
+                Error: ${err.message}<br><br>
+                The live endpoint may require an active browser session with the shared Pipedrive page.
+            </div>
+        `;
+
+        console.error(err);
+    }
+}
+
+init();
+</script>
+</body>
+</html>
